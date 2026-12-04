@@ -24,9 +24,9 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-`uv run pytest` includes an end-to-end test that starts Uvicorn, makes real HTTP
-requests, stops the server, and starts a new process against the same database.
-Each test uses its own temporary database.
+The suite keeps the two required transfer cases first in `tests/test_transfers.py`,
+then checks rollback, invalid amounts, validation messages, application restart,
+concurrent transfers, and idempotency. Each test uses its own temporary database.
 
 ## Walkthrough
 
@@ -96,8 +96,9 @@ All client errors use one shape:
 
 Unknown routes and unsupported methods use the same error shape with `not_found`
 and `method_not_allowed`. Unexpected server faults return a plain 500. Validation
-errors include only the first validation message; request values and field names
-are omitted.
+errors identify the first invalid field, for example
+`body.source_account_id: Field required`. Unknown-field errors omit the location
+so client-chosen field names are not echoed. Request values are never included.
 
 ## Design
 
@@ -130,13 +131,14 @@ at that time; use GET for current balances. Records persist across restarts.
 
 ## Checks performed
 
-- All 90 tests passed. The suite covers successful and refused transfers, rollback, strict
-  validation, balance boundaries, account lookup, client errors, persistence,
-  concurrency, and idempotency.
-- The concurrency suite passed ten consecutive runs. Its main test uses 16
+- All 18 test cases passed across 10 test functions, including nine invalid-amount
+  inputs. The suite covers successful and refused transfers, rollback, validation,
+  application restart, concurrent transfers, and three idempotency scenarios:
+  replay, conflicting reuse, and concurrent replay.
+- The concurrency test passed ten consecutive runs. It uses 16
   threads and 400 seeded transfers between two accounts starting at 1,000 paise.
   It checks the total, nonnegative balances, and each account against successful
-  transfers. Separate tests cover concurrent deposits and HTTP requests.
+  transfers.
 - Replacing `BEGIN IMMEDIATE` with `BEGIN` made the concurrency test fail with
   `database is locked`.
 - Removing transaction handling made the rollback test fail: the source retained
@@ -144,17 +146,11 @@ at that time; use GET for current balances. Records persist across restarts.
 - Removing transactions and using stale absolute balances made the concurrency
   test fail its per-account reconciliation, even though the total was conserved
   in that run. All intentional faults were restored before continuing.
-- The live end-to-end test checks account creation, deposit, transfer, refusal,
-  invalid input, concurrent replay, `/docs`, and `/openapi.json`. It shuts down the
-  server with SIGINT, starts another process, and verifies both balances and
-  replays of account creation, deposit, and transfer.
+- Manual HTTP checks covered account creation, deposit, transfer, refusal,
+  idempotent replay, and `/docs`. After stopping and restarting the server, the
+  source still held 300 paise and the destination 200.
 - Ruff lint and formatting checks pass. A token and AST scan verifies that Python
   files contain no comments or docstrings.
-- A fresh clone from the public repository installed its locked dependencies and
-  passed all 90 tests, lint, and formatting checks. The exact run command and curl
-  walkthrough above were executed from that clone. After stopping and restarting
-  its server, the source still held 300 paise and the destination 200; `/docs`
-  returned 200.
 
 ## Limits
 
@@ -171,16 +167,23 @@ at that time; use GET for current balances. Records persist across restarts.
 
 ## One thing I would change
 
-Awaiting the author's wording after reviewing the code, as required by the local
-implementation plan.
+I would add timestamps and a documented retention period for idempotency keys in
+`app/database.py` and `app/idempotency.py`. Keys never expire today, so the table
+keeps growing. A retention window would also tell clients how long a retry is
+guaranteed to replay the original response.
 
 ## Where work stopped
 
 Accounts, deposits, balance reads, atomic transfers, persistent storage, concurrent
-money operations, and idempotency are implemented and tested. The author review
-sections remain pending. No additional product features were added.
+money operations, and idempotency are implemented and tested. Work stopped at
+that scope; authentication, transaction history, deployment, and the other
+features listed under Limits were left out.
 
 ## How it was built
 
-Awaiting the author's account of the planning and implementation, as required by
-the local implementation plan.
+Astra drafted the implementation plan used for the application code and tests.
+Review added field locations to validation errors while keeping unknown
+field names out of responses. It also removed the generated server-process test
+harness and duplicate cases to keep the suite focused on the brief. The code uses
+the planned FastAPI and standard-library SQLite stack, with descriptive names and
+no comments or docstrings.

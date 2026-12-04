@@ -41,12 +41,16 @@ def handle_validation_error(
     request: Request, exception: RequestValidationError
 ) -> JSONResponse:
     validation_error = exception.errors()[0]
+    message = validation_error["msg"]
+    if validation_error["type"] != "extra_forbidden":
+        location = ".".join(str(part) for part in validation_error["loc"])
+        message = f"{location}: {message}"
     return JSONResponse(
         status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
         content={
             "error": {
                 "code": "validation_error",
-                "message": validation_error["msg"],
+                "message": message,
             }
         },
     )
