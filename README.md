@@ -130,7 +130,7 @@ at that time; use GET for current balances. Records persist across restarts.
 
 ## Checks performed
 
-- The full suite covers successful and refused transfers, rollback, strict
+- All 90 tests passed. The suite covers successful and refused transfers, rollback, strict
   validation, balance boundaries, account lookup, client errors, persistence,
   concurrency, and idempotency.
 - The concurrency suite passed ten consecutive runs. Its main test uses 16
@@ -150,6 +150,11 @@ at that time; use GET for current balances. Records persist across restarts.
   replays of account creation, deposit, and transfer.
 - Ruff lint and formatting checks pass. A token and AST scan verifies that Python
   files contain no comments or docstrings.
+- A fresh clone from the public repository installed its locked dependencies and
+  passed all 90 tests, lint, and formatting checks. The exact run command and curl
+  walkthrough above were executed from that clone. After stopping and restarting
+  its server, the source still held 300 paise and the destination 200; `/docs`
+  returned 200.
 
 ## Limits
 
