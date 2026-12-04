@@ -6,7 +6,6 @@ from uuid import uuid4
 from app.database import (
     MAX_BALANCE_PAISE,
     open_connection,
-    open_write_transaction,
 )
 from app.errors import (
     AccountNotFoundError,
@@ -14,6 +13,7 @@ from app.errors import (
     InsufficientFundsError,
     SameAccountTransferError,
 )
+from app.idempotency import execute_idempotently
 
 
 def require_balance(connection: sqlite3.Connection, account_id: str) -> int:
@@ -34,14 +34,18 @@ def change_balance(
     )
 
 
-def create_account() -> dict[str, Any]:
-    account_id = str(uuid4())
-    with open_write_transaction() as connection:
+def create_account(*, idempotency_key: str | None = None) -> dict[str, Any]:
+    def insert_account(connection: sqlite3.Connection) -> dict[str, Any]:
+        account_id = str(uuid4())
         connection.execute(
             "INSERT INTO accounts (account_id, balance_paise) VALUES (?, 0)",
             (account_id,),
         )
         return {"account_id": account_id, "balance_paise": 0}
+
+    return execute_idempotently(
+        idempotency_key, {"operation": "create_account"}, insert_account
+    )
 
 
 def get_account(account_id: str) -> dict[str, Any]:
@@ -50,21 +54,38 @@ def get_account(account_id: str) -> dict[str, Any]:
         return {"account_id": account_id, "balance_paise": balance_paise}
 
 
-def deposit(account_id: str, *, amount_paise: int) -> dict[str, Any]:
-    with open_write_transaction() as connection:
+def deposit(
+    account_id: str, *, amount_paise: int, idempotency_key: str | None = None
+) -> dict[str, Any]:
+    def credit_account(connection: sqlite3.Connection) -> dict[str, Any]:
         balance_paise = require_balance(connection, account_id)
         if balance_paise + amount_paise > MAX_BALANCE_PAISE:
             raise BalanceLimitExceededError
         change_balance(connection, account_id=account_id, delta_paise=amount_paise)
         return {"account_id": account_id, "balance_paise": balance_paise + amount_paise}
 
+    return execute_idempotently(
+        idempotency_key,
+        {
+            "operation": "deposit",
+            "account_id": account_id,
+            "amount_paise": amount_paise,
+        },
+        credit_account,
+    )
+
 
 def transfer(
-    *, source_account_id: str, destination_account_id: str, amount_paise: int
+    *,
+    source_account_id: str,
+    destination_account_id: str,
+    amount_paise: int,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
     if source_account_id == destination_account_id:
         raise SameAccountTransferError
-    with open_write_transaction() as connection:
+
+    def move_money(connection: sqlite3.Connection) -> dict[str, Any]:
         source_balance_paise = require_balance(connection, source_account_id)
         destination_balance_paise = require_balance(connection, destination_account_id)
         if source_balance_paise < amount_paise:
@@ -88,3 +109,14 @@ def transfer(
             },
             "amount_paise": amount_paise,
         }
+
+    return execute_idempotently(
+        idempotency_key,
+        {
+            "operation": "transfer",
+            "source_account_id": source_account_id,
+            "destination_account_id": destination_account_id,
+            "amount_paise": amount_paise,
+        },
+        move_money,
+    )

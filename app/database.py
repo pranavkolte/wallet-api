@@ -28,6 +28,15 @@ def initialize_database() -> None:
             ) STRICT
             """
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS idempotency_records (
+                idempotency_key TEXT PRIMARY KEY,
+                request_fingerprint TEXT NOT NULL,
+                response_body TEXT NOT NULL
+            ) STRICT
+            """
+        )
 
 
 @contextmanager

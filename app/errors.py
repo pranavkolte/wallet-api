@@ -29,3 +29,9 @@ class SameAccountTransferError(WalletError):
     status_code = HTTPStatus.UNPROCESSABLE_ENTITY
     error_code = "same_account_transfer"
     message = "Source and destination accounts must be different"
+
+
+class IdempotencyKeyReusedError(WalletError):
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+    error_code = "idempotency_key_reused"
+    message = "Idempotency key was already used for a different request"

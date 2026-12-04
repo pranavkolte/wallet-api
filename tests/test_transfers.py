@@ -411,7 +411,7 @@ def test_unexpected_server_fault_stays_plain_500(
 ) -> None:
     from app.main import app
 
-    def fail_account_creation() -> dict[str, Any]:
+    def fail_account_creation(*, idempotency_key: str | None = None) -> dict[str, Any]:
         raise RuntimeError("Unexpected failure")
 
     monkeypatch.setattr(wallet, "create_account", fail_account_creation)

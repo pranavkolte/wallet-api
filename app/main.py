@@ -1,9 +1,9 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from http import HTTPStatus
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
@@ -67,8 +67,10 @@ def handle_http_error(request: Request, exception: HTTPException) -> JSONRespons
 
 
 @app.post("/accounts", response_model=AccountResponse, status_code=HTTPStatus.CREATED)
-def create_account() -> dict[str, Any]:
-    return wallet.create_account()
+def create_account(
+    idempotency_key: Annotated[str | None, Header(min_length=1, max_length=255)] = None,
+) -> dict[str, Any]:
+    return wallet.create_account(idempotency_key=idempotency_key)
 
 
 @app.get("/accounts/{account_id}", response_model=AccountResponse)
@@ -77,14 +79,26 @@ def get_account(account_id: str) -> dict[str, Any]:
 
 
 @app.post("/accounts/{account_id}/deposits", response_model=AccountResponse)
-def deposit(account_id: str, deposit_request: DepositRequest) -> dict[str, Any]:
-    return wallet.deposit(account_id, amount_paise=deposit_request.amount_paise)
+def deposit(
+    account_id: str,
+    deposit_request: DepositRequest,
+    idempotency_key: Annotated[str | None, Header(min_length=1, max_length=255)] = None,
+) -> dict[str, Any]:
+    return wallet.deposit(
+        account_id,
+        amount_paise=deposit_request.amount_paise,
+        idempotency_key=idempotency_key,
+    )
 
 
 @app.post("/transfers", response_model=TransferResponse)
-def transfer(transfer_request: TransferRequest) -> dict[str, Any]:
+def transfer(
+    transfer_request: TransferRequest,
+    idempotency_key: Annotated[str | None, Header(min_length=1, max_length=255)] = None,
+) -> dict[str, Any]:
     return wallet.transfer(
         source_account_id=transfer_request.source_account_id,
         destination_account_id=transfer_request.destination_account_id,
         amount_paise=transfer_request.amount_paise,
+        idempotency_key=idempotency_key,
     )
